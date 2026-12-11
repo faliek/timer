@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Timer</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@600&display=swap" rel="stylesheet">
+<style>
+  * {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+  }
+
+  html, body {
+    height: 100%;
+    background: #000000;
+  }
+
+  body {
+    height: 100dvh;
+    padding: 56px;
+    overflow: hidden;
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: 'Inter', sans-serif;
+    font-weight: 600;
+  }
+
+  .timer {
+    font-size: 200px;
+    line-height: 1;
+    color: #FFFFFF;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    outline: none;
+    caret-color: #FFFFFF;
+    cursor: text;
+  }
+
+  .settings {
+    position: absolute;
+    right: 56px;
+    bottom: 56px;
+    font-size: 24px;
+    line-height: 1;
+    color: #808080;
+  }
+
+  html.idle,
+  html.idle * {
+    cursor: none !important;
+  }
+
+  .settings.idle {
+    visibility: hidden;
+  }
+
+  .settings:hover {
+    color: #FFFFFF;
+  }
+
+  .mobile-message {
+    display: none;
+    font-size: 24px;
+    line-height: 1.3;
+    color: #FFFFFF;
+    text-align: center;
+  }
+
+  @media (max-width: 600px) {
+    .settings {
+      left: 50%;
+      right: auto;
+      transform: translateX(-50%);
+    }
+
+    .timer,
+    .settings {
+      display: none;
+    }
+
+    .mobile-message {
+      display: block;
+    }
+  }
+</style>
+</head>
+<body>
+  <div class="timer" id="timer" contenteditable="true" spellcheck="false">00:00</div>
+  <div class="settings" id="fullscreen">Full screen</div>
+  <div class="mobile-message">For now, desktop only.</div>
+
+<script>
+  const timer = document.getElementById('timer');
+  const MAX = 24 * 3600;
+  const pad = n => String(n).padStart(2, '0');
+
+  function format(total) {
+    const h = Math.floor(total / 3600);
+    const m = Math.floor((total % 3600) / 60);
+    const s = total % 60;
+    return h > 0 ? h + ':' + pad(m) + ':' + pad(s) : pad(m) + ':' + pad(s);
+  }
+
+  function parse(text) {
+    const parts = text.replace(/[^0-9:]/g, '').split(':').map(p => parseInt(p, 10) || 0);
+    let h = 0, m = 0, s = 0;
+    if (parts.length >= 3) { [h, m, s] = parts.slice(-3); }
+    else if (parts.length === 2) { [m, s] = parts; }
+    else { s = parts[0]; }
+    return Math.min(h * 3600 + m * 60 + s, MAX);
+  }
+
+  let digits = '';
+
+  function render() {
+    const d = digits.padStart(4, '0');
+    const head = d.slice(0, -4);
+    const mm = d.slice(-4, -2);
+    const ss = d.slice(-2);
+    timer.textContent = head ? head + ':' + mm + ':' + ss : mm + ':' + ss;
+    const r = document.createRange();
+    r.selectNodeContents(timer);
+    r.collapse(false);
+    const sel = window.getSelection();
+    sel.removeAllRanges();
+    sel.addRange(r);
+  }
+
+  function addDigits(str) {
+    digits = (digits + str.replace(/\D/g, '')).replace(/^0+/, '').slice(0, 6);
+    render();
+  }
+
+  timer.addEventListener('beforeinput', e => {
+    e.preventDefault();
+    const sel = window.getSelection();
+    const hasSelection = sel.rangeCount > 0 && !sel.isCollapsed;
+
+    if (e.inputType === 'insertParagraph' || e.inputType === 'insertLineBreak') {
+      startOnBlur = true;
+      hideFullscreenBtn();
+      sel.removeAllRanges();
+      timer.blur();
+      return;
+    }
+    if (e.inputType === 'insertText' && e.data) {
+      if (hasSelection) digits = '';
+      addDigits(e.data);
+      return;
+    }
+    if (e.inputType === 'insertFromPaste') {
+      const text = e.dataTransfer ? e.dataTransfer.getData('text') : '';
+      if (hasSelection) digits = '';
+      addDigits(text);
+      return;
+    }
+    if (e.inputType.startsWith('delete')) {
+      digits = hasSelection ? '' : digits.slice(0, -1);
+      render();
+    }
+  });
+
+  document.getElementById('fullscreen').addEventListener('click', () => {
+    if (document.fullscreenElement) {
+      document.exitFullscreen();
+    } else {
+      document.documentElement.requestFullscreen();
+    }
+  });
+
+  const fullscreenBtn = document.getElementById('fullscreen');
+  let hideTimeout = null;
+
+  function showFullscreenBtn() {
+    fullscreenBtn.classList.remove('idle');
+    document.documentElement.classList.remove('idle');
+    clearTimeout(hideTimeout);
+    hideTimeout = setTimeout(() => {
+      fullscreenBtn.classList.add('idle');
+      document.documentElement.classList.add('idle');
+    }, 3000);
+  }
+
+  function hideFullscreenBtn() {
+    clearTimeout(hideTimeout);
+    fullscreenBtn.classList.add('idle');
+    document.documentElement.classList.add('idle');
+  }
+
+  let lastX = null;
+  let lastY = null;
+
+  document.addEventListener('mousemove', e => {
+    if (e.screenX === lastX && e.screenY === lastY) return;
+    lastX = e.screenX;
+    lastY = e.screenY;
+    showFullscreenBtn();
+  });
+  showFullscreenBtn();
+
+  document.addEventListener('fullscreenchange', () => {
+    if (document.fullscreenElement) {
+      fullscreenBtn.textContent = 'Exit';
+      hideFullscreenBtn();
+    } else {
+      fullscreenBtn.textContent = 'Full screen';
+      showFullscreenBtn();
+    }
+  });
+
+  function fitTimer() {
+    timer.style.fontSize = '200px';
+    const available = document.documentElement.clientWidth - 112;
+    const width = timer.getBoundingClientRect().width;
+    if (width > available) {
+      timer.style.fontSize = (200 * available / width) + 'px';
+    }
+  }
+
+  new MutationObserver(fitTimer).observe(timer, { childList: true, characterData: true, subtree: true });
+  window.addEventListener('resize', fitTimer);
+  fitTimer();
+
+  const completedSound = new Audio('completed.mp3');
+  document.addEventListener('keydown', e => {
+    if (document.activeElement === timer) return;
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (!/^[0-9]$/.test(e.key)) return;
+    e.preventDefault();
+    timer.focus();
+    addDigits(e.key);
+  });
+
+  let interval = null;
+  let startOnBlur = false;
+
+  function stop() {
+    clearInterval(interval);
+    interval = null;
+  }
+
+  function start(total) {
+    stop();
+    const end = Date.now() + total * 1000;
+    interval = setInterval(() => {
+      const remaining = Math.max(0, Math.ceil((end - Date.now()) / 1000));
+      timer.textContent = format(remaining);
+      document.title = timer.textContent;
+      if (remaining === 0) {
+        stop();
+        completedSound.currentTime = 0;
+        completedSound.play().catch(() => {});
+      }
+    }, 200);
+  }
+
+  timer.addEventListener('focus', () => {
+    stop();
+    digits = timer.textContent.replace(/\D/g, '').replace(/^0+/, '');
+  });
+
+  timer.addEventListener('blur', () => {
+    const total = parse(timer.textContent);
+    timer.textContent = format(total);
+    window.getSelection().removeAllRanges();
+    document.title = timer.textContent;
+    if (startOnBlur && total > 0) start(total);
+    startOnBlur = false;
+  });
+</script>
+</body>
+</html>
